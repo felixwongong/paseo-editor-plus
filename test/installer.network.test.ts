@@ -7,10 +7,13 @@ import { describe, expect, it } from "vitest";
 // Downloads real servers; run with EDITOR_PLUS_NETWORK_TESTS=1.
 const enabled = process.env.EDITOR_PLUS_NETWORK_TESTS === "1";
 
+const dotnet =
+  execFileSync("sh", ["-c", "command -v dotnet || true"], { encoding: "utf8" }).trim() || null;
+
 async function installed(
   packageId: string,
   binary: string,
-  tools: { npm: string | null; go: string | null },
+  tools: { npm: string | null; go: string | null; dotnet: string | null },
 ) {
   process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "editor-plus-home-"));
   const { Installer, dataRoot } = await import("../server/installer");
@@ -37,7 +40,7 @@ function output(
 }
 
 describe.runIf(enabled)("installing servers", () => {
-  const none = { npm: null, go: null };
+  const none = { npm: null, go: null, dotnet: null };
 
   it("installs a plain binary release (marksman) and verifies its checksum", async () => {
     const { launch, job } = await installed("marksman", "marksman", none);
@@ -65,10 +68,24 @@ describe.runIf(enabled)("installing servers", () => {
     const { launch, installer } = await installed("basedpyright", "basedpyright-langserver", {
       npm,
       go: null,
+      dotnet: null,
     });
     expect(launch.launch.command).toBe(process.execPath);
     expect(launch.path).toContain("langserver.index.js");
     await installer.remove("basedpyright");
     expect(await installer.installed("basedpyright")).toBeNull();
   }, 300_000);
+
+  it.runIf(dotnet !== null)(
+    "installs a .NET tool from NuGet (csharp-ls)",
+    async () => {
+      const { launch } = await installed("csharp-ls", "csharp-ls", {
+        npm: null,
+        go: null,
+        dotnet,
+      });
+      expect(output(launch.launch, ["--version"])).toContain("csharp-ls");
+    },
+    300_000,
+  );
 });

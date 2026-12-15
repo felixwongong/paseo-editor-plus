@@ -36,6 +36,7 @@ by a language server on the daemon host, with a live preview beside it where the
 | Rust                  | `rs`                                                          | [rust-analyzer](https://rust-analyzer.github.io)                                                                           | GitHub release          |
 | Go                    | `go`                                                          | [gopls](https://go.dev/gopls)                                                                                              | `go install` (needs Go) |
 | C/C++ and CUDA        | `c`, `h`, `cc`, `cpp`, `cxx`, `hh`, `hpp`, `hxx`, `cu`, `cuh` | [clangd](https://clangd.llvm.org)                                                                                          | GitHub release          |
+| C#                    | `cs`, `csx`                                                   | [csharp-ls](https://github.com/razzmatazz/csharp-language-server)                                                          | NuGet (needs .NET SDK)  |
 | JavaScript/TypeScript | `js`, `mjs`, `cjs`, `jsx`, `ts`, `mts`, `cts`, `tsx`          | [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) with TypeScript 5.9 | npm                     |
 | LaTeX                 | `tex`, `sty`, `cls`, `ltx`, `bib`                             | [texlab](https://github.com/latex-lsp/texlab)                                                                              | GitHub release          |
 | Markdown              | `md`, `markdown`                                              | [marksman](https://github.com/artempyanykh/marksman)                                                                       | GitHub release          |
@@ -100,6 +101,9 @@ CompileFlags:
   app, Electron's), so they need no `node` on PATH.
 - **gopls** installs with `go install golang.org/x/tools/gopls@v<version>`, which checks Go's
   checksum database.
+- **csharp-ls** is a .NET tool installed from NuGet with `dotnet tool install`, which needs the
+  .NET SDK on the daemon host. csharp-ls loads a `.csproj` or `.sln` from the workspace; a `.cs` or
+  `.csx` file outside a project does not get language features from it.
 
 Settings show the server in use for each language and offer the plugin's own pinned copy even when
 another is found (the plugin's copy is then used instead); the editor asks only when none is found.

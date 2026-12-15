@@ -422,11 +422,13 @@ export default function contribute(server: PluginServerContext) {
     const tools = {
       npm: needs === "npm" ? await tool("npm") : null,
       go: needs === "go" ? await tool("go") : null,
+      dotnet: needs === "dotnet" ? await tool("dotnet") : null,
     };
     if (needs && !tools[needs]) {
+      const label = needs === "go" ? "Go" : needs === "dotnet" ? "the .NET SDK (dotnet)" : "npm";
       return {
         started: false,
-        error: `Installing ${planned.plan.name} needs ${needs === "go" ? "Go" : "npm"} on the daemon host.`,
+        error: `Installing ${planned.plan.name} needs ${label} on the daemon host.`,
       };
     }
     installer.start(language.server.package, tools);

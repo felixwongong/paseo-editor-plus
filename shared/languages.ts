@@ -183,6 +183,25 @@ export const LANGUAGES: readonly LanguageProfile[] = [
     spellcheck: false,
   },
   {
+    id: "csharp",
+    title: "C#",
+    extensions: { cs: "csharp", csx: "csharp" },
+    icon: "FileCode",
+    server: {
+      binary: "csharp-ls",
+      package: "csharp-ls",
+      args: [],
+      name: "csharp-ls",
+      homepage: "https://github.com/razzmatazz/csharp-language-server",
+      configSection: "csharp",
+      options: {},
+    },
+    preview: null,
+    compile: null,
+    plainTokenTypes: CODE_PLAIN,
+    spellcheck: false,
+  },
+  {
     id: "javascript",
     title: "JavaScript/TypeScript",
     extensions: {

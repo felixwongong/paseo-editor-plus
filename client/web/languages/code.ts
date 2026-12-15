@@ -10,6 +10,7 @@ import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { sass } from "@codemirror/lang-sass";
 import { StreamLanguage } from "@codemirror/language";
+import { csharp } from "@codemirror/legacy-modes/mode/clike";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import type { EditorLanguage } from "./index";
 
@@ -28,6 +29,7 @@ export const python_ = plain(() => python());
 export const rust_ = plain(() => rust());
 export const go_ = plain(() => go());
 export const cpp_ = plain(() => cpp());
+export const csharp_ = plain(() => StreamLanguage.define(csharp));
 export const javascript_ = plain((extension) =>
   javascript({
     jsx: extension === "jsx" || extension === "tsx",

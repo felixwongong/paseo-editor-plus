@@ -10,7 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { RELEASES } from "../shared/server-releases";
 import { PACKAGES, type Platform, RELEASE_INFO, type ServerPackage } from "../shared/servers";
 import { Changes } from "./changes";
-import type { Launch } from "./discovery";
+import { findServer, type Launch } from "./discovery";
 import { NPM_PACKAGES } from "./npm";
 import { extractZip } from "./zip";
 
@@ -63,8 +63,14 @@ export interface InstallPlan {
   /** Download size in bytes when known. */
   size: number | null;
   destination: string;
-  /** A tool the install needs on the daemon host, such as npm or go. */
-  needs: "npm" | "go" | null;
+  /** A tool the install needs on the daemon host, such as npm, go, or dotnet. */
+  needs: "npm" | "go" | "dotnet" | null;
+}
+
+export interface InstallTools {
+  npm: string | null;
+  go: string | null;
+  dotnet: string | null;
 }
 
 export type PlanResult = { ok: true; plan: InstallPlan } | { ok: false; reason: string };
@@ -106,6 +112,16 @@ export function planInstall(packageId: string): PlanResult {
           source: `go install ${entry.install.module}@v${entry.version}`,
           size: null,
           needs: "go",
+        },
+      };
+    case "dotnet":
+      return {
+        ok: true,
+        plan: {
+          ...base,
+          source: `dotnet tool install ${entry.install.package} --version ${entry.version}`,
+          size: null,
+          needs: "dotnet",
         },
       };
   }
@@ -210,6 +226,19 @@ export async function findFile(root: string, name: string, depth = 4): Promise<s
   return null;
 }
 
+/** The assembly a .NET tool's shim runs, named by the DotnetToolSettings.xml beside it. */
+async function dotnetToolEntry(folder: string, binary: string): Promise<string | null> {
+  const settings = await findFile(folder, "DotnetToolSettings.xml", 12);
+  if (!settings) return null;
+  const xml = await readFile(settings, "utf8");
+  for (const tag of xml.match(/<Command\b[^>]*>/g) ?? []) {
+    const name = /\bName="([^"]*)"/.exec(tag)?.[1];
+    const entry = /\bEntryPoint="([^"]*)"/.exec(tag)?.[1];
+    if (name === binary && entry?.endsWith(".dll")) return join(dirname(settings), entry);
+  }
+  return null;
+}
+
 /**
  * npm servers run on the Node.js that runs this plugin, so they need no `node` on PATH. In the
  * desktop app that is Electron, which acts as Node.js with ELECTRON_RUN_AS_NODE.
@@ -290,12 +319,25 @@ export class Installer {
         ? { launch: nodeLaunch(script), version: installed.version, path: script }
         : null;
     }
+    if (entry.install.kind === "dotnet") {
+      const dll = await dotnetToolEntry(installed.folder, binary);
+      if (!dll) return null;
+      const dotnet = await findServer({ binary: "dotnet", configured: "", homepage: "" }).catch(
+        () => null,
+      );
+      if (!dotnet) return null;
+      return {
+        launch: { command: dotnet.path, args: [dll], env: { DOTNET_ROLL_FORWARD: "Major" } },
+        version: installed.version,
+        path: dll,
+      };
+    }
     const path = await findFile(installed.folder, binary);
     return path ? { launch: { command: path, args: [] }, version: installed.version, path } : null;
   }
 
   /** Starts an install in the background; `changes` reports its progress. */
-  start(packageId: string, tools: { npm: string | null; go: string | null }): InstallJob {
+  start(packageId: string, tools: InstallTools): InstallJob {
     const running = this.jobs.get(packageId);
     if (running && running.phase !== "done" && running.phase !== "failed") return running;
     const job: InstallJob = {
@@ -330,7 +372,7 @@ export class Installer {
     this.changes.emit(packageId);
   }
 
-  private async install(job: InstallJob, tools: { npm: string | null; go: string | null }) {
+  private async install(job: InstallJob, tools: InstallTools) {
     const planned = planInstall(job.packageId);
     if (!planned.ok) throw new Error(planned.reason);
     const { plan } = planned;
@@ -348,6 +390,9 @@ export class Installer {
           break;
         case "go":
           await this.installGo(job, entry, staging, tools.go);
+          break;
+        case "dotnet":
+          await this.installDotnet(job, entry, staging, tools.dotnet);
           break;
       }
       // Replace any earlier version in one step.
@@ -443,5 +488,35 @@ export class Installer {
       env: { ...process.env, GOBIN: join(staging, "bin") },
       timeout: 900_000,
     });
+  }
+
+  private async installDotnet(
+    job: InstallJob,
+    entry: ServerPackage,
+    staging: string,
+    dotnet: string | null,
+  ): Promise<void> {
+    if (!dotnet || entry.install.kind !== "dotnet")
+      throw new Error("Installing csharp-ls needs the .NET SDK (dotnet) on the daemon host.");
+    job.phase = "installing";
+    this.changes.emit(job.packageId);
+    await run(
+      dotnet,
+      [
+        "tool",
+        "install",
+        entry.install.package,
+        "--tool-path",
+        join(staging, "bin"),
+        "--version",
+        entry.version,
+        "--allow-roll-forward",
+      ],
+      {
+        cwd: staging,
+        env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1" },
+        timeout: 600_000,
+      },
+    );
   }
 }

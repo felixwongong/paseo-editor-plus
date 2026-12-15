@@ -10,7 +10,7 @@ import { SessionSink } from "./session-sink";
 
 // Installs every language's server into a temporary PASEO_HOME, runs it the way the plugin
 // does, and checks it answers a real editor session. Run with EDITOR_PLUS_NETWORK_TESTS=1;
-// it downloads several hundred megabytes and needs npm and Go.
+// it downloads several hundred megabytes and needs npm, Go, and the .NET SDK.
 const enabled = process.env.EDITOR_PLUS_NETWORK_TESTS === "1";
 
 const SAMPLES: Record<string, [string, string][]> = {
@@ -32,6 +32,13 @@ const SAMPLES: Record<string, [string, string][]> = {
       "#include <vector>\nint main() {\n  std::vector<int> v{1, 2};\n  return v.size();\n}\n",
     ],
   ],
+  csharp: [
+    [
+      "sample.csproj",
+      '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n',
+    ],
+    ["Program.cs", 'using System;\n\nConsole.WriteLine("Hello");\n'],
+  ],
   javascript: [
     ["index.ts", "export function add(a: number, b: number): number {\n  return a + b;\n}\n"],
   ],
@@ -52,6 +59,8 @@ describe.runIf(enabled)("every language's server", () => {
   const tools = {
     npm: execFileSync("sh", ["-c", "command -v npm"], { encoding: "utf8" }).trim(),
     go: execFileSync("sh", ["-c", "command -v go || true"], { encoding: "utf8" }).trim() || null,
+    dotnet:
+      execFileSync("sh", ["-c", "command -v dotnet || true"], { encoding: "utf8" }).trim() || null,
   };
 
   beforeAll(async () => {

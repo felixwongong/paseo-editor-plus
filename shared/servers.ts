@@ -24,7 +24,9 @@ export type InstallMethod =
   /** npm packages from the lockfile in server/npm/<package id>/. */
   | { kind: "npm"; packages: string }
   /** `go install <module>@v<version>`; needs Go on the daemon host. */
-  | { kind: "go"; module: string };
+  | { kind: "go"; module: string }
+  /** `dotnet tool install <package> --version <version>`; needs the .NET SDK on the daemon host. */
+  | { kind: "dotnet"; package: string };
 
 export interface ServerPackage {
   /** Names the install folder: plugin-data/editor-plus/servers/<id>/<version>/. */
@@ -70,6 +72,14 @@ export const PACKAGES: readonly ServerPackage[] = [
     homepage: "https://go.dev/gopls",
     license: "BSD-3-Clause",
     install: { kind: "go", module: "golang.org/x/tools/gopls" },
+  },
+  {
+    id: "csharp-ls",
+    name: "csharp-ls",
+    version: "0.20.0",
+    homepage: "https://github.com/razzmatazz/csharp-language-server",
+    license: "MIT",
+    install: { kind: "dotnet", package: "csharp-ls" },
   },
 ];
 

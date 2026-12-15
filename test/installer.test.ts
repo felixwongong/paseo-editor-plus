@@ -3,11 +3,22 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { planInstall } from "../server/installer";
 import { extractZip } from "../server/zip";
 
 function python(script: string, ...args: string[]) {
   execFileSync("python3", ["-I", "-c", script, ...args]);
 }
+
+describe("install plans", () => {
+  it("plans a .NET tool install for csharp-ls", () => {
+    const plan = planInstall("csharp-ls");
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.plan.needs).toBe("dotnet");
+    expect(plan.plan.source).toBe("dotnet tool install csharp-ls --version 0.20.0");
+  });
+});
 
 describe("zip extraction", () => {
   it("extracts stored and deflated entries and keeps executable bits", async () => {

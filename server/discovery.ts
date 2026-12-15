@@ -75,8 +75,10 @@ async function searchCommonDirs(binary: string): Promise<string | null> {
   const home = homedir();
   const dirs = [
     join(home, ".cargo", "bin"),
+    join(home, ".dotnet", "tools"),
     join(home, ".local", "bin"),
     "/usr/local/bin",
+    "/usr/local/share/dotnet",
     "/opt/homebrew/bin",
     "/usr/bin",
   ];

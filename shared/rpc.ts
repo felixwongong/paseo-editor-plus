@@ -151,7 +151,7 @@ const serverStatusSchema = z.object({
       source: z.string(),
       size: z.number().nullable(),
       destination: z.string(),
-      needs: z.enum(["npm", "go"]).nullable(),
+      needs: z.enum(["npm", "go", "dotnet"]).nullable(),
     })
     .nullable(),
   /** Why the plugin cannot install it here, when it cannot. */

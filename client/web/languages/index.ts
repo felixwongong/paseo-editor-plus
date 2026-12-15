@@ -3,6 +3,7 @@ import type { SpellingRules } from "../spelling";
 import type { LanguageTags } from "../theme";
 import {
   cpp_,
+  csharp_,
   css_,
   go_,
   html_,
@@ -29,6 +30,7 @@ const LANGUAGES: Record<string, EditorLanguage> = {
   rust: rust_,
   go: go_,
   cpp: cpp_,
+  csharp: csharp_,
   javascript: javascript_,
   latex: latex_,
   markdown: markdown_,

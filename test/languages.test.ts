@@ -9,6 +9,12 @@ describe("language profiles", () => {
     expect(languageIdFor(cpp, "cpp")).toBe("cpp");
   });
 
+  it("open C# sources and scripts in the C# profile", () => {
+    const csharp = LANGUAGES.find((language) => language.id === "csharp")!;
+    expect(languageIdFor(csharp, "cs")).toBe("csharp");
+    expect(languageIdFor(csharp, "CSX")).toBe("csharp");
+  });
+
   it("claim each extension once", () => {
     const extensions = LANGUAGES.flatMap((language) => Object.keys(language.extensions));
     expect(new Set(extensions).size).toBe(extensions.length);

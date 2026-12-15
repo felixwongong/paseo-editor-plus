@@ -116,7 +116,11 @@ export function InstallConfirm({
   if (details.needs)
     rows.push([
       "Needs",
-      details.needs === "go" ? "Go on the daemon host" : "npm on the daemon host",
+      details.needs === "go"
+        ? "Go on the daemon host"
+        : details.needs === "dotnet"
+          ? "the .NET SDK (dotnet) on the daemon host"
+          : "npm on the daemon host",
     ]);
   return (
     <Modal
