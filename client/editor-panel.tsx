@@ -8,7 +8,7 @@ import {
   useTabState,
   useWorkspace,
 } from "@getpaseo/plugin/client";
-import { Icon, Loading, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import {
   type ReactNode,
@@ -33,6 +33,7 @@ import {
   pdfChanges,
   pdfjsBinary,
   pdfjsPart,
+  readFileText,
   readPdf,
   renderMarkdown,
   sendLsp,
@@ -69,6 +70,8 @@ import type {
   DockSide,
   ProblemCounts,
   LanguageClient,
+  NavigationLocation,
+  NavigationResult,
   PreviewFrame,
   SpellingService,
   WebModules,
@@ -183,6 +186,9 @@ export function EditorPanel(props: EditorPanelProps) {
   };
   const callsRef = useRef(calls);
   callsRef.current = calls;
+  const readFileTextRpc = useRpc(readFileText);
+  const readFileTextRef = useRef(readFileTextRpc);
+  readFileTextRef.current = readFileTextRpc;
   const previewCalls: PreviewCalls = {
     connectPreview: useRpc(connectPreview),
     renderMarkdown: useRpc(renderMarkdown),
@@ -206,6 +212,7 @@ export function EditorPanel(props: EditorPanelProps) {
   spellingCallsRef.current = spellingCalls;
   const [spellingMessage, setSpellingMessage] = useState<string | null>(null);
   const [problems, setProblems] = useState<ProblemCounts>({ errors: 0, warnings: 0, infos: 0 });
+  const [navigationResults, setNavigationResults] = useState<NavigationResult | null>(null);
   // Components something here needs but the host lacks, and those the user put off for this tab.
   const [neededComponents, setNeededComponents] = useState<readonly ComponentId[]>([]);
   const [deferredComponents, setDeferredComponents] = useState<readonly ComponentId[]>([]);
@@ -496,6 +503,13 @@ export function EditorPanel(props: EditorPanelProps) {
         lastScroll.current = now;
         scrollPreview(position);
       },
+      onNavigation: setNavigationResults,
+      onNotice: (message) => toastRef.current.show(message),
+      readFile: (uri) =>
+        readFileTextRef
+          .current({ uri })
+          .then((result) => result.text)
+          .catch(() => null),
     });
     setEditorReady(true);
     // Mounts once; theme changes go through setTheme below.
@@ -522,6 +536,17 @@ export function EditorPanel(props: EditorPanelProps) {
     if (editorReady) editor.current?.setSpellcheck(spellcheck);
     if (!spellcheck) setSpellingMessage(null);
   }, [editorReady, spellcheck]);
+
+  // Navigation results belong to one file and one server session.
+  useEffect(() => {
+    editor.current?.dismissNavigation();
+    setNavigationResults(null);
+  }, [file.path]);
+  useEffect(() => {
+    if (server.status === "ready") return;
+    editor.current?.dismissNavigation();
+    setNavigationResults(null);
+  }, [server.status]);
 
   // Open at the line Paseo asked for, such as from an agent's file reference.
   useEffect(() => {
@@ -678,6 +703,30 @@ export function EditorPanel(props: EditorPanelProps) {
     if (position) scrollPreview(position);
   }, [scrollPreview]);
   const format = useCallback(() => editor.current?.format(), []);
+  const jumpToNavigation = useCallback((location: NavigationLocation) => {
+    if (viewMode(savedRef.current) === "preview") {
+      setViewRef.current("split");
+      setTimeout(
+        () => editor.current?.reveal({ line: location.line, character: location.character }),
+        50,
+      );
+    } else {
+      editor.current?.reveal({ line: location.line, character: location.character });
+    }
+  }, []);
+  const copyNavigation = useCallback(async (location: NavigationLocation) => {
+    const target = `${displayPath(pathFromUri(location.uri), workspaceDirRef.current)}:${location.line + 1}`;
+    try {
+      await copyText(target);
+      toastRef.current.show(`Copied ${target}. Open it from Files.`);
+    } catch {
+      toastRef.current.show(`That is in ${target}. Open it from Files.`);
+    }
+  }, []);
+  const closeNavigation = useCallback(() => {
+    editor.current?.dismissNavigation();
+    setNavigationResults(null);
+  }, []);
   const restart = useCallback(() => setRestarts((count) => count + 1), []);
   const reload = useCallback(() => void load(false), [load]);
   const overwrite = useCallback(() => void save(true), [save]);
@@ -821,6 +870,22 @@ export function EditorPanel(props: EditorPanelProps) {
           <View style={styles.group}>
             <IconButton
               theme={theme}
+              icon="FileSearch"
+              label="Find references"
+              tooltip="Find references (Shift+F12)"
+              disabled={!ready}
+              onPress={() => editor.current?.findReferences()}
+            />
+            <IconButton
+              theme={theme}
+              icon="GitBranch"
+              label="Go to implementation"
+              tooltip="Go to implementation (Ctrl/Cmd+F12)"
+              disabled={!ready}
+              onPress={() => editor.current?.goToImplementation()}
+            />
+            <IconButton
+              theme={theme}
               icon="WandSparkles"
               label="Format document"
               tooltip="Format document (Shift+Alt+F)"
@@ -950,6 +1015,16 @@ export function EditorPanel(props: EditorPanelProps) {
             onPress={restart}
           />
         </Banner>
+      ) : null}
+      {navigationResults ? (
+        <NavigationResults
+          theme={theme}
+          results={navigationResults}
+          workspaceDir={workspaceDir}
+          onJump={jumpToNavigation}
+          onCopy={(location) => void copyNavigation(location)}
+          onClose={closeNavigation}
+        />
       ) : null}
       <View ref={splitHost} style={[styles.body, { flexDirection: direction }]}>
         <View
@@ -1356,6 +1431,123 @@ function Banner({
         {text}
       </Text>
       {children}
+    </View>
+  );
+}
+
+/** References or implementations across files, from the language server. */
+function NavigationResults({
+  theme,
+  results,
+  workspaceDir,
+  onJump,
+  onCopy,
+  onClose,
+}: {
+  theme: PluginTheme;
+  results: NavigationResult;
+  workspaceDir: string | null;
+  onJump(location: NavigationLocation): void;
+  onCopy(location: NavigationLocation): void;
+  onClose(): void;
+}) {
+  const title = results.kind === "references" ? "References" : "Implementations";
+  const pendingTitle =
+    results.kind === "references" ? "Finding references" : "Finding implementations";
+  return (
+    <View
+      testID="editor-plus-navigation"
+      style={{
+        backgroundColor: theme.colors.surface1,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          gap: 8,
+        }}
+      >
+        <Text style={{ flex: 1, fontSize: 12, fontWeight: "600", color: theme.colors.foreground }}>
+          {results.pending ? `${pendingTitle}…` : `${title} (${results.locations.length})`}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Close ${title.toLowerCase()}`}
+          onPress={onClose}
+          style={({ pressed }) => ({
+            padding: 4,
+            borderRadius: 4,
+            backgroundColor: pressed ? theme.colors.surface2 : "transparent",
+          })}
+        >
+          <Icon name="X" size={14} color={theme.colors.foregroundMuted} />
+        </Pressable>
+      </View>
+      {results.pending ? null : (
+        <ScrollView style={{ maxHeight: 180 }} contentContainerStyle={{ paddingBottom: 4 }}>
+          {results.locations.map((location, index) => {
+            const path = displayPath(pathFromUri(location.uri), workspaceDir);
+            const firstInFile = index === 0 || results.locations[index - 1].uri !== location.uri;
+            const target = `${path}:${location.line + 1}`;
+            return (
+              <View key={`${location.uri}:${location.line}:${location.character}:${index}`}>
+                {firstInFile ? (
+                  <Text
+                    selectable
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingTop: 4,
+                      fontSize: 11,
+                      color: theme.colors.foregroundMuted,
+                    }}
+                  >
+                    {path}
+                  </Text>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    location.current
+                      ? `Go to line ${location.line + 1}`
+                      : `Copy ${target} to the clipboard`
+                  }
+                  onPress={() => (location.current ? onJump(location) : onCopy(location))}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 2,
+                    backgroundColor: pressed || hovered ? theme.colors.surface2 : "transparent",
+                  })}
+                >
+                  <Text
+                    style={{
+                      minWidth: 42,
+                      textAlign: "right",
+                      fontSize: 12,
+                      color: theme.colors.foregroundMuted,
+                    }}
+                  >
+                    {location.line + 1}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{ flex: 1, fontSize: 12, color: theme.colors.foreground }}
+                  >
+                    {location.preview ?? ""}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
     </View>
   );
 }

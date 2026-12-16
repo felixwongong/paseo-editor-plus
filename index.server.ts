@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { open, readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { findServer, ServerNotFoundError } from "./server/discovery";
 import { Components } from "./server/components";
@@ -43,6 +43,7 @@ import {
   readPdf,
   removeServer,
   renderMarkdown,
+  readFileText,
   synctexForward,
   synctexInverse,
   serverSettings,
@@ -298,6 +299,22 @@ export default function contribute(server: PluginServerContext) {
   // --- Previews rendered or built on this host.
 
   server.handle(renderMarkdown, ({ file, text }) => render(file, text));
+
+  server.handle(readFileText, async ({ uri }) => {
+    let path: string;
+    try {
+      path = fileURLToPath(uri);
+    } catch {
+      return { text: null };
+    }
+    try {
+      const info = await stat(path);
+      if (!info.isFile() || info.size > 2_000_000) return { text: null };
+      return { text: await readFile(path, "utf8") };
+    } catch {
+      return { text: null };
+    }
+  });
 
   server.handle(locatePdf, async ({ file }) => {
     const root = await latexRoot(file);

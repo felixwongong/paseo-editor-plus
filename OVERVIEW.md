@@ -4,7 +4,7 @@ What you can do in the editor:
 
 - Complete code as you type, see documentation on hover and signature help while calling functions.
 - See errors and warnings from the language server as you type, underlined and marked beside the line numbers; the toolbar counts them, and clicking the count lists them all (click one to go there, F8 for the next). LaTeX build errors from the last Compile show the same way.
-- Format the document (the toolbar button or Shift+Alt+F), rename a symbol (F2), go to a definition in the same file (F12), find references (Shift+F12), and fold sections.
+- Format the document (the toolbar button or Shift+Alt+F), rename a symbol (F2), go to a definition in the same file (F12), go to implementation (Ctrl/Cmd+F12), find references (Shift+F12), and fold sections. Find references and go to implementation list every matching file with its line number and code: click a result in the open file to jump there, or one in another file to copy its path and line and open it from Files.
 - Read code coloured as you type by the editor's own parser, refined by the language server once it has analysed the file.
 - Save automatically, 800 ms after you stop typing like Paseo's own editor, or turn that off (or change the delay) in the plugin's settings and save with Ctrl/Cmd+S. With auto-save off, unsaved edits stay with the tab, even across an app reload, until you save or close it without saving.
 - Keep editing when an agent changes the file: with nothing unsaved the editor loads the new version; with unsaved edits it asks whether to reload or overwrite.
@@ -27,6 +27,6 @@ Limits:
 
 - Works in the desktop app and in a browser. On iOS and Android, Paseo's own viewers open these files as before, without asking; the plugin's settings are still there.
 - Files opened from an agent's link or a search result open in Paseo's own editor.
-- Go to definition and preview clicks that point into another file show the file name and line instead of opening it.
+- Go to definition and preview clicks that point into another file show the file name and line instead of opening it. Find references and go to implementation list results from every file, but clicking a result in another file copies its path and line instead of opening that file.
 - The Typst preview shows the open file as the whole document; a chapter included from a main file is previewed on its own.
 - C# uses csharp-ls, which loads a `.csproj` or `.sln` from the workspace. A loose `.cs` or `.csx` file outside a project does not get completions or diagnostics from it.

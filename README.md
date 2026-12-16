@@ -5,7 +5,10 @@ by a language server on the daemon host, with a live preview beside it where the
 
 - completion, hover documentation, signature help, diagnostics (underlined, marked in the gutter,
   counted in the toolbar, and listed in a problems panel), formatting, rename, go to definition,
-  and references;
+  go to implementation (Ctrl/Cmd+F12), and find references (Shift+F12);
+- find references and go to implementation list every file the server reports, with each result's
+  line number and code. Results in the open file jump there when clicked; results in another file
+  copy `path:line` and say to open it from Files;
 - highlighting in two layers: a grammar in the app that colours as you type, and the server's
   semantic tokens over it;
 - live previews, updated before saving and shown beside the editor, alone, or not at all; drag
@@ -228,7 +231,9 @@ file, so a project's word list applies as it does in VS Code.
   ([#5834](https://github.com/getpaseo/paseo/discussions/5834)).
 - Go to definition and preview clicks that land in another file show a message instead of opening
   it: plugins cannot open a file tab at a line
-  ([#7585](https://github.com/getpaseo/paseo/discussions/7585)).
+  ([#7585](https://github.com/getpaseo/paseo/discussions/7585)). Find references and go to
+  implementation show results from every file, but clicking a result in another file copies
+  `path:line` instead of opening that file.
 - The client bundle is about 2 MB: Paseo does not minify plugin bundles, and the native apps load
   (but never run) the editor and its grammars. Loading them from the plugin server on web only
   would shrink it.

@@ -20,6 +20,29 @@ export interface ExcerptProblem {
   source: string | null;
 }
 
+export type NavigationKind = "references" | "implementations";
+
+/** One result of find references or go to implementation, ready for the list in the panel. */
+export interface NavigationLocation {
+  /** The file's URI as the language server reports it. */
+  uri: string;
+  /** Zero-based line. */
+  line: number;
+  /** The line's column in characters, as in CharPosition. */
+  character: number;
+  /** The line's text, trimmed for display; null when the file could not be read. */
+  preview: string | null;
+  /** Whether the location is in the file this panel shows, so the list can jump to it. */
+  current: boolean;
+}
+
+export interface NavigationResult {
+  kind: NavigationKind;
+  locations: NavigationLocation[];
+  /** True while the language server is still answering. */
+  pending: boolean;
+}
+
 /** The lines the selection covers (the cursor's line without one), with their problems. */
 export interface EditorExcerpt {
   /** One-based, inclusive. */
@@ -46,6 +69,12 @@ export interface CodeEditor {
   setTheme(theme: PluginTheme): void;
   /** Opens or closes the list of the language server's problems at the bottom of the editor. */
   toggleProblems(): void;
+  /** Finds references to the symbol at the cursor across the workspace's files. */
+  findReferences(): void;
+  /** Jumps to, or lists, the implementations of the symbol at the cursor. */
+  goToImplementation(): void;
+  /** Forgets pending results and cancels an in-flight navigation request. */
+  dismissNavigation(): void;
   /** Turns spellchecking of the file's prose on or off. */
   setSpellcheck(enabled: boolean): void;
   focus(): void;
@@ -99,6 +128,12 @@ export interface CodeEditorOptions {
   onProblems(counts: ProblemCounts): void;
   /** `pointer` is true when a click or drag moved the cursor. */
   onCursor(position: CharPosition, pointer: boolean): void;
+  /** Results for find references or go to implementation; null closes the list. */
+  onNavigation(result: NavigationResult | null): void;
+  /** A transient message, such as when there are no results or the server cannot answer. */
+  onNotice(message: string): void;
+  /** Reads another file by URI, for navigation result previews; null when unreadable. */
+  readFile(uri: string): Promise<string | null>;
 }
 
 /** The transport @codemirror/lsp-client reads and writes JSON-RPC messages through. */

@@ -15,7 +15,6 @@ import {
   openLintPanel,
 } from "@codemirror/lint";
 import {
-  findReferencesKeymap,
   formatDocument,
   formatKeymap,
   hoverTooltips,
@@ -50,6 +49,7 @@ import {
   ViewPlugin,
 } from "@codemirror/view";
 import { charToUtf16Column, utf16ToCharColumn } from "../columns";
+import { normalizeLocations, previewLine } from "../navigation";
 import type {
   CharPosition,
   CodeEditor,
@@ -58,6 +58,8 @@ import type {
   LanguageClient,
   LanguageClientFile,
   LanguageClientOptions,
+  NavigationKind,
+  NavigationLocation,
 } from "../web-contract";
 import { editorLanguage } from "./languages";
 import { spellchecker } from "./spellchecker";
@@ -171,12 +173,7 @@ export function createLanguageClient(options: LanguageClientOptions): LanguageCl
         },
       },
       {
-        editorExtension: keymap.of([
-          ...formatKeymap,
-          ...renameKeymap,
-          ...jumpToDefinitionKeymap,
-          ...findReferencesKeymap,
-        ]),
+        editorExtension: keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap]),
       },
     ],
   });
@@ -219,6 +216,7 @@ export function createEditor(options: CodeEditorOptions): CodeEditor {
   const spelling = (enabled: boolean) =>
     enabled ? spellchecker(language.spelling, options.spelling) : [];
   let applyingHostText = false;
+  let navigationSeq = 0;
 
   const charPosition = (state: EditorState, pos: number): CharPosition => {
     const line = state.doc.lineAt(pos);
@@ -277,6 +275,22 @@ export function createEditor(options: CodeEditorOptions): CodeEditor {
               return true;
             },
           },
+          {
+            key: "Shift-F12",
+            preventDefault: true,
+            run: () => {
+              void navigate("references");
+              return true;
+            },
+          },
+          {
+            key: "Mod-F12",
+            preventDefault: true,
+            run: () => {
+              void navigate("implementations");
+              return true;
+            },
+          },
           ...closeBracketsKeymap,
           ...defaultKeymap,
           ...searchKeymap,
@@ -304,6 +318,102 @@ export function createEditor(options: CodeEditorOptions): CodeEditor {
       ],
     }),
   });
+
+  /** Finds references or implementations for the symbol at the cursor and lists every file. */
+  async function navigate(kind: NavigationKind) {
+    const plugin = LSPPlugin.get(view);
+    const capability = kind === "references" ? "referencesProvider" : "implementationProvider";
+    if (!plugin) {
+      options.onNavigation(null);
+      options.onNotice("The language server is not running.");
+      return;
+    }
+    if (plugin.client.serverCapabilities?.[capability] === false) {
+      options.onNavigation(null);
+      options.onNotice(
+        kind === "references"
+          ? "This language server does not support find references."
+          : "This language server does not support go to implementation.",
+      );
+      return;
+    }
+    const seq = ++navigationSeq;
+    options.onNavigation({ kind, locations: [], pending: true });
+    plugin.client.sync();
+    const position = plugin.toPosition(view.state.selection.main.head);
+    const response =
+      kind === "references"
+        ? plugin.client.request("textDocument/references", {
+            textDocument: { uri: plugin.uri },
+            position,
+            context: { includeDeclaration: true },
+          })
+        : plugin.client.request("textDocument/implementation", {
+            textDocument: { uri: plugin.uri },
+            position,
+          });
+    try {
+      const targets = normalizeLocations(await response);
+      if (seq !== navigationSeq) return;
+      if (targets.length === 0) {
+        options.onNavigation(null);
+        options.onNotice(
+          kind === "references" ? "No references found." : "No implementations found.",
+        );
+        return;
+      }
+      const currentUri = plugin.uri;
+      const files = new Map<string, Promise<string[] | null>>();
+      const linesFor = (uri: string) => {
+        let pending = files.get(uri);
+        if (!pending) {
+          pending = options
+            .readFile(uri)
+            .then((text) => (text === null ? null : text.split(/\r?\n/)))
+            .catch(() => null);
+          files.set(uri, pending);
+        }
+        return pending;
+      };
+      const locations = await Promise.all(
+        targets.map(async (target): Promise<NavigationLocation> => {
+          if (target.uri === currentUri) {
+            const line = view.state.doc.line(
+              Math.min(Math.max(1, target.line + 1), view.state.doc.lines),
+            );
+            return {
+              uri: target.uri,
+              line: target.line,
+              character: utf16ToCharColumn(line.text, Math.max(0, target.character)),
+              preview: previewLine(line.text),
+              current: true,
+            };
+          }
+          const lines = await linesFor(target.uri);
+          const text = lines && target.line >= 0 ? lines[target.line] : undefined;
+          return {
+            uri: target.uri,
+            line: target.line,
+            character:
+              text === undefined
+                ? Math.max(0, target.character)
+                : utf16ToCharColumn(text, Math.max(0, target.character)),
+            preview: previewLine(text),
+            current: false,
+          };
+        }),
+      );
+      if (seq !== navigationSeq) return;
+      options.onNavigation({ kind, locations, pending: false });
+    } catch (error) {
+      if (seq !== navigationSeq) return;
+      options.onNavigation(null);
+      const label = kind === "references" ? "Finding references" : "Finding implementations";
+      options.onNotice(
+        `${label} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   return {
     setText(text) {
@@ -378,6 +488,15 @@ export function createEditor(options: CodeEditorOptions): CodeEditor {
       if (view.dom.querySelector(".cm-panel-lint")) closeLintPanel(view);
       else openLintPanel(view);
     },
+    findReferences() {
+      void navigate("references");
+    },
+    goToImplementation() {
+      void navigate("implementations");
+    },
+    dismissNavigation() {
+      navigationSeq += 1;
+    },
     setSpellcheck(enabled) {
       view.dispatch({ effects: spellSlot.reconfigure(spelling(enabled)) });
     },
@@ -385,6 +504,7 @@ export function createEditor(options: CodeEditorOptions): CodeEditor {
       view.focus();
     },
     destroy() {
+      navigationSeq += 1;
       view.destroy();
     },
   };

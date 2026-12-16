@@ -199,6 +199,13 @@ export const renderMarkdown = defineRpc({
   output: z.object({ kind: z.enum(["markdown", "marp"]), html: z.string(), css: z.string() }),
 });
 
+/** Reads a text file on the daemon host by URI, for the preview lines of navigation results. */
+export const readFileText = defineRpc({
+  name: "editorplus.file.read",
+  input: z.object({ uri: z.string().min(1).max(8192) }),
+  output: z.object({ text: z.string().nullable() }),
+});
+
 /** The PDF a LaTeX file builds: its own, or its root document's (`% !TEX root = ...`). */
 export const locatePdf = defineRpc({
   name: "editorplus.pdf.locate",
